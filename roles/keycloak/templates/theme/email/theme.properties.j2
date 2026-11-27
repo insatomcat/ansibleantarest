@@ -1,0 +1,8 @@
+# {{ ansible_managed }}
+# The mails of the {{ keycloak_realm }} realm: Keycloak's own, plus the
+# username and the address of Antares-Web in the two that lead to a password.
+# antaresKeycloakPath is the path Keycloak is served under, which the
+# templates cut from the link of the mail to find Antares-Web.
+parent=keycloak
+antaresAppUrl={{ keycloak_app_url }}
+antaresKeycloakPath={{ keycloak_relative_path }}

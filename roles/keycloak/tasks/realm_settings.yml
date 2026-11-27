@@ -54,6 +54,7 @@
       actionTokenGeneratedByUserLifespan: "{{ keycloak_action_token_lifespan | int }}"
       loginTheme: "{{ keycloak_login_theme }}"
       adminTheme: "{{ keycloak_login_theme }}"
+      emailTheme: "{{ keycloak_login_theme }}"
     # Keycloak keeps every value of smtpServer as a string, and answers the
     # password masked: it is left out of the comparison and sent with the
     # rest whenever anything else differs. Changing the password alone is

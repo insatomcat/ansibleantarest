@@ -3,6 +3,9 @@
 #   - login: one page, Keycloak's info page with a link to Antares-Web where
 #     Keycloak shows none, which is the page a member lands on after following
 #     a link mailed from the console. Why, in files/theme/info.ftl;
+#   - email: the set-password and reset mails, which also give the username
+#     of the account and the address of Antares-Web, where only the
+#     username is accepted. Why, in files/theme/email/html/executeActions.ftl;
 #   - admin: a stylesheet that hides the tabs of an account the realm's
 #     administrators do not use (keycloak_admin_hidden_tabs).
 #
@@ -24,6 +27,10 @@
     - "{{ keycloak_theme_dir }}/admin"
     - "{{ keycloak_theme_dir }}/admin/resources"
     - "{{ keycloak_theme_dir }}/admin/resources/css"
+    - "{{ keycloak_theme_dir }}/email"
+    - "{{ keycloak_theme_dir }}/email/html"
+    - "{{ keycloak_theme_dir }}/email/text"
+    - "{{ keycloak_theme_dir }}/email/messages"
 
 - name: Install the info page of the login theme
   ansible.builtin.copy:
@@ -32,6 +39,21 @@
     owner: root
     group: root
     mode: "0644"
+  notify: Restart Keycloak
+
+- name: Install the mails of the theme
+  ansible.builtin.copy:
+    src: "theme/email/{{ item }}"
+    dest: "{{ keycloak_theme_dir }}/email/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - html/executeActions.ftl
+    - text/executeActions.ftl
+    - html/password-reset.ftl
+    - text/password-reset.ftl
+    - messages/messages_en.properties
   notify: Restart Keycloak
 
 - name: Write the settings, the wording and the stylesheet of the theme
@@ -45,5 +67,6 @@
     - {src: login-theme.properties.j2, dest: login/theme.properties}
     - {src: messages_en.properties.j2, dest: login/messages/messages_en.properties}
     - {src: admin/theme.properties.j2, dest: admin/theme.properties}
+    - {src: email/theme.properties.j2, dest: email/theme.properties}
     - {src: admin/antares-admin.css.j2, dest: admin/resources/css/antares-admin.css}
   notify: Restart Keycloak
