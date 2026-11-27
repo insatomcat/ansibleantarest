@@ -116,9 +116,21 @@ def auth():
         )
         users.raise_for_status()
         found = users.json()
-        if not found:
-            app.logger.error("%s authenticated but was not found by the admin API", username)
-            return jsonify(error="user not found"), 404
+        # Antares-Web files the account under what was typed (the external_id
+        # of users_ldap), not under what this answer says. A login that
+        # Keycloak accepts under another spelling - the e-mail address, or
+        # other capitals, since Keycloak keeps usernames in lower case -
+        # would give the same person a second Antares-Web account, which the
+        # hourly sync, knowing no such Keycloak username, would then close.
+        # So the username has to be typed as Keycloak spells it.
+        if not found or found[0].get("username") != username:
+            app.logger.warning(
+                "%s has the right password but is not a username as Keycloak "
+                "spells it (an e-mail address, or other capitals): refused, "
+                "the user has to log in with their username",
+                username,
+            )
+            return jsonify(error="invalid credentials"), 401
 
         user = found[0]
         groups = requests.get(

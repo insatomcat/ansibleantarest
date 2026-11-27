@@ -138,6 +138,14 @@ keycloak_smtp_password: ""
 # it without a way to send the mail would only produce errors.
 keycloak_reset_password_allowed: "{{ keycloak_smtp_host | length > 0 }}"
 
+# Whether Keycloak's own pages accept the e-mail address in place of the
+# username. Off: Antares-Web files an account under exactly what was typed
+# at its login, so the connector refuses anything but the username as
+# Keycloak spells it (roles/antares_auth/files/kc-rest/app.py), and a
+# Keycloak that accepted the address would let a user into the account page
+# with what Antares-Web then refuses. Off, both give the same answer.
+keycloak_login_with_email: false
+
 # How long a link the realm mails to a user stays valid, in seconds: the
 # password reset, and the actions a user asks for themselves. Keycloak's
 # default is 300, five minutes, which a mail that takes a minute to arrive
