@@ -40,6 +40,7 @@
 {% endif %}
   "registrationAllowed": false,
   "resetPasswordAllowed": false,
+  "loginWithEmailAllowed": {{ keycloak_login_with_email | bool | to_json }},
   "sslRequired": {{ ('external' if antarest_tls_enabled | bool else 'none') | to_json }},
   "clients": [
     {

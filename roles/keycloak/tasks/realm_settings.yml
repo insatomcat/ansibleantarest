@@ -50,6 +50,7 @@
       adminEventsEnabled: "{{ keycloak_events_enabled | bool }}"
       adminEventsDetailsEnabled: "{{ keycloak_events_enabled | bool }}"
       resetPasswordAllowed: "{{ keycloak_reset_password_allowed | bool }}"
+      loginWithEmailAllowed: "{{ keycloak_login_with_email | bool }}"
       actionTokenGeneratedByUserLifespan: "{{ keycloak_action_token_lifespan | int }}"
       loginTheme: "{{ keycloak_login_theme }}"
       adminTheme: "{{ keycloak_login_theme }}"
