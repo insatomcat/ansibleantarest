@@ -2,10 +2,10 @@
 # The theme of the realm, on top of Keycloak's own:
 #   - login: one page, Keycloak's info page with a link to Antares-Web where
 #     Keycloak shows none, which is the page a member lands on after following
-#     a link mailed from the console. Why, in files/theme/info.ftl. And,
-#     with e-mail login off, the wording of the "Forgot Password?" page,
-#     which asks for the username alone. Why, in
-#     templates/theme/messages_en.properties.j2;
+#     a link mailed from the console. Why, in files/theme/info.ftl. And
+#     the wording of the "Forgot Password?" page: a conditional answer,
+#     and with e-mail login off a sentence asking for the username alone.
+#     Why, in templates/theme/messages_en.properties.j2;
 #   - email: the set-password and reset mails, which also give the username
 #     of the account and the address of Antares-Web, where only the
 #     username is accepted. Why, in files/theme/email/html/executeActions.ftl;
