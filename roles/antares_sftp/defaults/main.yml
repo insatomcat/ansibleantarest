@@ -8,10 +8,12 @@
 # The people allowed to upload, one entry each: the name of the account and
 # the public keys it accepts. One account per person, so that the journal
 # names who connected and one person can be cut off alone. An entry taken out
-# of the list loses its account at the next run; what it uploaded stays.
+# of the list loses its account at the next run; what it uploaded stays. A
+# name may hold a dot, so that the account can carry the username the person
+# has in the application, firstname.lastname style.
 #
 #   antares_sftp_users:
-#     - name: jdoe
+#     - name: john.doe
 #       public_keys:
 #         - "ssh-ed25519 AAAA... jdoe@laptop"
 #
@@ -23,9 +25,21 @@ antares_sftp_users: []
 # the directory made for them inside it. A sub-directory of a workspace the
 # watcher scans: an unzipped study uploaded there appears in the interface
 # after the next scan, from where the interface copies it into the managed
-# storage. `default` is refused, the watcher never scans it.
+# storage. `default` is refused, the watcher never scans it. So is a
+# workspace without `groups`: the application opens the studies it finds in
+# one to every user, writes included.
 antares_sftp_workspace: tmp
 antares_sftp_dir: import
+
+# The two directories of the upload directory, the only places the accounts
+# can write. A session starts in the first, which carries the AW_NO_SCAN
+# marker the watcher stops at: a study is uploaded there, then moved into the
+# second once complete, and the watcher registers it from there. The watcher
+# takes a directory for a study as soon as its study.antares exists, whatever
+# is still on its way; the move is a rename inside one filesystem, so it sees
+# the study whole or not at all.
+antares_sftp_incoming_dir: incoming
+antares_sftp_ready_dir: ready
 
 # The group of the upload accounts. The sshd Match block keys on it, and the
 # play recognises the accounts it made by it when one leaves the list.

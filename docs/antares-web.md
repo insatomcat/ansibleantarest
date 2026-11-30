@@ -120,25 +120,44 @@ A browser upload restarts from zero when the connection drops, and stops at `ant
 ```yaml
 antares_sftp_enabled: true          # roles/antares_defaults/defaults/main/antares-web.yml
 antares_sftp_users:                 # roles/antares_sftp/defaults/main.yml
-  - name: jdoe
+  - name: john.doe
     public_keys:
       - "ssh-ed25519 AAAA... jdoe@laptop"
 antares_sftp_workspace: tmp         # the workspace the uploads land in
 antares_sftp_dir: import            # the directory made for them inside it
+antares_sftp_incoming_dir: incoming # where a study is uploaded, never scanned
+antares_sftp_ready_dir: ready       # where it is moved once complete, scanned
+antarest_workspaces:                # roles/antares_web/defaults/main.yml
+  default:
+    dir: internal_studies
+  tmp:
+    dir: studies
+    groups: [admin]                 # required, see below
 ```
 
-Each entry is an account of its own, so the journal of sshd names who connected and one person can be cut off alone. It has no password and no shell, and sshd gives it SFTP only, locked in `antares_sftp_chroot` (`/srv/antares-sftp`), where the one thing to see is the upload directory, `{{ antarest_data_dir }}/workspaces/<dir of the workspace>/import`, bind-mounted from the data volume. Port 22 is already open for the operators, and the `sshd` jail of fail2ban covers these accounts like any other. An entry taken out of the list loses its account and its keys at the next run; what it uploaded stays.
+Each entry is an account of its own, so the journal of sshd names who connected and one person can be cut off alone. A name is lowercase and may hold a dot, so that it can be the username the person has in the application. It has no password and no shell, and sshd gives it SFTP only, locked in `antares_sftp_chroot` (`/srv/antares-sftp`), where the one thing to see is the upload directory, `{{ antarest_data_dir }}/workspaces/<dir of the workspace>/import`, bind-mounted from the data volume. Port 22 is already open for the operators, and the `sshd` jail of fail2ban covers these accounts like any other. An entry taken out of the list loses its account and its keys at the next run; what it uploaded stays.
 
-The upload directory is setgid on the `antares` group, so what lands there belongs to the group the containers run as. The session runs with umask 0002: directories come out group-writable, files with the mode the client asks for, which is that of its own copy, 0644 as a rule. The application reads, scans and copies every file, and deletes in every directory; it does not modify an uploaded file in place, which is the managed copy's job. Forcing the mode of files (`internal-sftp -m`) is a Red Hat patch to OpenSSH, which Debian and Ubuntu refuse, hence its absence. The accounts are members of that group, which is what lets them write there, and the chroot is what keeps them from reaching anything else of it.
+**Two directories, and a move between them.** The watcher takes a directory for a study as soon as a `study.antares` file exists in it, and registers it at its next pass, every 15 minutes, whatever is still on its way. Over a slow link that is most of an upload. The upload directory itself is therefore read-only to the accounts, and holds two directories they can write in:
+
+- `incoming`, where a session starts. It carries an `AW_NO_SCAN` file, owned by root, which makes the watcher skip the directory and everything below it, and the interface leave it out of its folder tree.
+- `ready`, which the watcher scans like the rest of the workspace.
+
+A study is uploaded into `incoming`, then moved into `ready` once complete: a drag and drop between the two in the remote panel of WinSCP, `rename incoming/<study> ready/<study>` in OpenSSH `sftp`. Both directories sit in the one bind mount, so the move is a rename inside one filesystem: the watcher sees the study whole or not at all. Two separate bind mounts would make it fail with `EXDEV`, even on the same disk. Both directories are sticky, so an account removes and moves only what it uploaded, and never the marker. Nothing stops an account from uploading straight into `ready`; the session starting in `incoming` and the procedure given to the uploaders are what keep them from it.
+
+**The workspace needs groups.** A study the watcher finds in a workspace without `groups` gets no owner and the public mode `FULL`: every logged-in user sees it and can change it, from the scan until it is copied into the managed storage and removed. The role refuses such a workspace. With `groups`, the study gets the public mode `NONE` and those groups, and the administrators see it as they see everything. The entries are group *ids*, and the application turns each into a group whose name is that id, which it then merges into the database each time it registers a study: a group whose name differs from its id, as the external authentication tends to create them, is renamed to its id on the way. `admin`, whose id and name are the same, is the safe choice, and puts the imports in the hands of the administrators.
+
+The upload directory and its two directories are setgid on the `antares` group, so what lands there belongs to the group the containers run as. The session runs with umask 0002, which leaves the mode the client asks for: OpenSSH `put -r` asks for that of its own copy, 0644 for a file and 0755 for a directory as a rule, so the group reads everything and writes only where it created. That is all the application needs: it reads, scans and copies every file, and modifies none in place, which is the managed copy's job. Removing an upload is the job of the account that made it. Forcing the mode of files (`internal-sftp -m`) is a Red Hat patch to OpenSSH, which Debian and Ubuntu refuse, hence its absence. The accounts are members of that group, which is what lets them write there, and the chroot is what keeps them from reaching anything else of it.
 
 Two ways from there into the managed storage:
 
-- **Unzipped study.** The watcher finds it at its next scan under `<workspace>/import/`, and the interface copies it into the managed storage ("Copy"). The copy is made on the server, nothing goes through the browser.
-- **Zip.** `POST /v1/studies/_import` from the server itself, through the application nginx on the loopback, imports it into the managed storage. It is still bound by `antarest_max_upload_size`, which can be raised for the occasion, see above.
+- **Unzipped study.** The watcher finds it at its next scan under `<workspace>/import/ready/`, and the interface copies it into the managed storage ("Copy"). The copy is made on the server, nothing goes through the browser.
+- **Zip.** `POST /v1/studies/_import` from the server itself, through the application nginx on the loopback, imports it into the managed storage. It is still bound by `antarest_max_upload_size`, which can be raised for the occasion, see above. An operator can also unzip it into `incoming` and move the result into `ready`, which avoids the limit.
+
+The copy takes the groups of the person who makes it, with the public mode `NONE`, unless the API call names others among theirs (`groups=`): an administrator's copy stays with the administrators until its properties give it to the group it is meant for. Once the copy is made, the uploaded directory is removed over SFTP by the account that uploaded it; the application refuses to delete a study it does not manage, and drops its record two days after the directory disappeared.
 
 WinSCP and OpenSSH `sftp` (`reput`) both resume an interrupted transfer, which is the point of this path over a slow link.
 
-`ansible-playbook site.yml --tags sftp` applies a change of the list alone. The role refuses an account name that already exists on the machine outside its group, `default` as the workspace (the watcher never scans it), and an sshd configuration that `sshd -t` rejects: the drop-in is removed again and the run fails with the reason.
+`ansible-playbook site.yml --tags sftp` applies a change of the list alone. A change of `antarest_workspaces` needs `--tags antares_web`, which restarts the backend. The role refuses an account name that already exists on the machine outside its group, `default` as the workspace (the watcher never scans it), a workspace without groups, and an sshd configuration that `sshd -t` rejects: the drop-in is removed again and the run fails with the reason.
 
 ## Study workspaces
 

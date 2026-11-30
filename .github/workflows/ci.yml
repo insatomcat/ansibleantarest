@@ -740,10 +740,13 @@ jobs:
       # The upload account of inventory/ci-vm.yml, from the runner through the
       # forwarded port, the way an uploader reaches the machine. What it
       # proves: the chroot shows the upload directory and nothing else, a
-      # shell is refused, and the file comes out group antares and
-      # group-readable, identical when the backend container reads it. The
-      # last part is the SELinux half, which only a target that enforces it
-      # can answer.
+      # shell is refused, the session starts in the incoming directory, whose
+      # marker the account cannot remove, the upload directory itself takes
+      # nothing, a move into the ready directory works, and the file comes out
+      # group antares and group-readable, identical when the backend container
+      # reads it. The last part is the SELinux half, which only a target that
+      # enforces it can answer; so is the marker read from inside the
+      # container, which a wrong label would hide from the watcher.
       - name: Check an upload over SFTP lands where the application reads it
         run: |
           set -euo pipefail
@@ -751,9 +754,9 @@ jobs:
                 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
                 -o LogLevel=ERROR)
           head -c 1048576 /dev/urandom > /tmp/sftp-probe.bin
-          printf 'put /tmp/sftp-probe.bin\n' | sftp "${opts[@]}" -b - ci-upload@ci-vm
+          printf 'put /tmp/sftp-probe.bin\n' | sftp "${opts[@]}" -b - ci.upload@ci-vm
 
-          root=$(printf 'ls -1 /\n' | sftp "${opts[@]}" -b - ci-upload@ci-vm | grep -v '^sftp>')
+          root=$(printf 'ls -1 /\n' | sftp "${opts[@]}" -b - ci.upload@ci-vm | grep -v '^sftp>')
           if [ "$root" != "/import" ] && [ "$root" != "import" ]; then
             echo "::error::the chroot shows more than the upload directory: $root"
             exit 1
@@ -763,14 +766,31 @@ jobs:
           # an empty stdin and leaves cleanly. Whether the command ran does.
           out=$(ssh -i ~/.ssh/id_ed25519_sftp -p 2222 -o BatchMode=yes \
                     -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-                    -o LogLevel=ERROR ci-upload@ci-vm 'echo shell-reached' \
+                    -o LogLevel=ERROR ci.upload@ci-vm 'echo shell-reached' \
                     < /dev/null 2>&1 || true)
           if printf '%s' "$out" | grep -q shell-reached; then
             echo "::error::the upload account was given a shell"
             exit 1
           fi
 
-          path=/var/antares-web/data/workspaces/studies/import/sftp-probe.bin
+          # sftp -b stops and fails at the first command that fails, which is
+          # what each of these two is expected to do.
+          if printf 'put /tmp/sftp-probe.bin /import/sftp-probe.bin\n' \
+               | sftp "${opts[@]}" -b - ci.upload@ci-vm; then
+            echo "::error::the upload directory took a file outside its two directories"
+            exit 1
+          fi
+          if printf 'rm /import/incoming/AW_NO_SCAN\n' \
+               | sftp "${opts[@]}" -b - ci.upload@ci-vm; then
+            echo "::error::the upload account removed the marker that keeps the watcher out"
+            exit 1
+          fi
+          vm "sudo podman exec antarest test -f /workspaces/studies/import/incoming/AW_NO_SCAN"
+
+          printf 'rename /import/incoming/sftp-probe.bin /import/ready/sftp-probe.bin\n' \
+            | sftp "${opts[@]}" -b - ci.upload@ci-vm
+
+          path=/var/antares-web/data/workspaces/studies/import/ready/sftp-probe.bin
           # Group antares, readable by it: the mode of the file is the one
           # the client asked for (0644 from this runner), see the role.
           owner=$(vm "sudo stat -c '%G %a' $path")
@@ -780,7 +800,7 @@ jobs:
                exit 1 ;;
           esac
           want=$(sha256sum /tmp/sftp-probe.bin | cut -d' ' -f1)
-          got=$(vm "sudo podman exec antarest sha256sum /workspaces/studies/import/sftp-probe.bin" | cut -d' ' -f1)
+          got=$(vm "sudo podman exec antarest sha256sum /workspaces/studies/import/ready/sftp-probe.bin" | cut -d' ' -f1)
           if [ "$want" != "$got" ]; then
             echo "::error::the backend container does not read the uploaded file as sent"
             exit 1
@@ -834,7 +854,7 @@ jobs:
           done
           echo "===== sshd, for the SFTP upload account"
           vm 'sudo journalctl -u ssh.service -u sshd.service -u ssh.socket --no-pager -n 60'
-          vm 'sudo sshd -T -C user=ci-upload,host=ci-vm,addr=127.0.0.1 | grep -iE "^(chrootdirectory|forcecommand|authorizedkeysfile|authenticationmethods)"'
+          vm 'sudo sshd -T -C user=ci.upload,host=ci-vm,addr=127.0.0.1 | grep -iE "^(chrootdirectory|forcecommand|authorizedkeysfile|authenticationmethods)"'
           exit 0
 
   # ---------------------------------------------------------------------
