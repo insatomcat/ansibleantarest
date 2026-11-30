@@ -8,23 +8,47 @@
       - antares_sftp_workspace in antarest_workspaces
       - antares_sftp_workspace != 'default'
       - antares_sftp_dir is match('^[A-Za-z0-9._-]+$')
+      - antares_sftp_incoming_dir is match('^[A-Za-z0-9._-]+$')
+      - antares_sftp_ready_dir is match('^[A-Za-z0-9._-]+$')
+      - antares_sftp_incoming_dir != antares_sftp_ready_dir
     fail_msg: >-
       antares_sftp_workspace must name a workspace of antarest_workspaces other
-      than `default` (it is {{ antares_sftp_workspace }}), and antares_sftp_dir
-      a plain directory name (it is {{ antares_sftp_dir }}).
+      than `default` (it is {{ antares_sftp_workspace }}), and antares_sftp_dir,
+      antares_sftp_incoming_dir and antares_sftp_ready_dir plain directory
+      names, the last two different from each other (they are
+      {{ antares_sftp_dir }}, {{ antares_sftp_incoming_dir }} and
+      {{ antares_sftp_ready_dir }}).
+    quiet: true
+
+# The watcher gives a study it finds in a workspace without groups the public
+# mode FULL and no owner: every logged-in user sees it and can change it, from
+# the scan until it is copied into the managed storage and removed. With
+# groups it is visible to them only, and to the administrators.
+- name: Check the upload workspace keeps its studies to some groups
+  ansible.builtin.assert:
+    that:
+      - antarest_workspaces[antares_sftp_workspace].groups | default([]) | length > 0
+    fail_msg: >-
+      The `{{ antares_sftp_workspace }}` workspace has no `groups` in
+      antarest_workspaces, so every study uploaded over SFTP would be open to
+      every user of the application, writes included, as soon as the watcher
+      finds it. Give it the group that runs the imports, `[admin]` for the
+      administrators; see docs/antares-web.md for why a group whose name is
+      not its id does not belong there.
     quiet: true
 
 - name: Check the upload accounts
   ansible.builtin.assert:
     that:
       - item.name is defined
-      - item.name is match('^[a-z_][a-z0-9_-]{0,31}$')
+      - item.name is match('^[a-z_][a-z0-9_.-]{0,31}$')
       - item.name not in ['root', antares_user]
       - item.public_keys is defined
       - item.public_keys | length > 0
     fail_msg: >-
       Every entry of antares_sftp_users needs a `name`, a lowercase account
-      name other than root and {{ antares_user }}, and a non-empty list of
+      name of at most 32 letters, digits, dots, dashes and underscores other
+      than root and {{ antares_user }}, and a non-empty list of
       `public_keys`: {{ item }}
     quiet: true
   loop: "{{ antares_sftp_users }}"
@@ -165,15 +189,50 @@
 # ---------------------------------------------------------------------------
 
 # On the data volume, inside a workspace: it survives a rebuild of the
-# server, and the watcher scans it. setgid antares, so that whatever lands in
-# it belongs to the group the containers run as.
+# server, and the watcher scans it. Not writable by the group: the accounts
+# write in its two directories only.
 - name: Create the upload directory
   ansible.builtin.file:
     path: "{{ antares_sftp_data_dir }}"
     state: directory
     owner: "{{ antares_user }}"
     group: "{{ antares_group }}"
-    mode: "2775"
+    mode: "2755"
+
+# setgid antares, so that whatever lands in them belongs to the group the
+# containers run as. Sticky, so that an account removes and moves only what
+# it uploaded, and never the marker, which belongs to root.
+- name: Create the two directories of the upload directory
+  ansible.builtin.file:
+    path: "{{ antares_sftp_data_dir }}/{{ item }}"
+    state: directory
+    owner: "{{ antares_user }}"
+    group: "{{ antares_group }}"
+    mode: "3775"
+  loop:
+    - "{{ antares_sftp_incoming_dir }}"
+    - "{{ antares_sftp_ready_dir }}"
+
+# The watcher only tests that the file exists, and skips the directory and
+# everything below it; the interface leaves it out of its folder tree for the
+# same reason. The text is for the person who sees it in their client. The
+# type is spelled out under SELinux: a file the copy module creates gets the
+# default of its path, var_t, where everything the containers read here is
+# container_file_t, and a marker the backend cannot stat turns every pass of
+# the watcher over the directory into an error in its journal.
+- name: Keep the watcher out of the incoming directory
+  ansible.builtin.copy:
+    content: |
+      This directory is not scanned. Once a study is complete here, move it
+      into ../{{ antares_sftp_ready_dir }}, from where the application picks it up.
+    dest: "{{ antares_sftp_data_dir }}/{{ antares_sftp_incoming_dir }}/AW_NO_SCAN"
+    owner: root
+    group: root
+    mode: "0644"
+    setype: >-
+      {{ 'container_file_t'
+         if (ansible_facts.selinux.status | default('disabled')) == 'enabled'
+         else omit }}
 
 - name: Create the chroot
   ansible.builtin.file:
