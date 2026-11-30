@@ -24,6 +24,8 @@
       patch_login_label={{ antarest_patch_login_label | bool }}
       login_username_label={{ antarest_login_username_label }}
       privacy_notice={{ antarest_privacy_notice | hash('sha1') }}
+      forgot_password_url={{ antarest_login_forgot_password_url }}
+      forgot_password_label={{ antarest_login_forgot_password_label }}
 
 - name: Look for a previous build stamp
   ansible.builtin.stat:
