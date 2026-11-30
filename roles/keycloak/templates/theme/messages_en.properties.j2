@@ -1,12 +1,12 @@
 # {{ ansible_managed }}
 antaresOpenApp={{ keycloak_app_link_label }}
+# The answer of "Forgot Password?" is the same whether an account matched
+# or not, so that nobody learns which accounts exist. Keycloak words it as
+# a success, and a member who mistyped waits for a mail that never comes.
+emailSentMessage=If an account matches what you entered, you will receive an e-mail shortly with further instructions.
 {% if not keycloak_login_with_email | bool %}
 # The page of "Forgot Password?" picks its sentence on duplicate e-mails,
 # never on e-mail login: Keycloak's own one invites the address, which the
-# realm then looks up as a username, finds nothing, and answers like a
-# success all the same, so that nobody learns which accounts exist. The
-# member waits for a mail that never comes. Say the username, and make the
-# answer conditional, as it is.
+# realm then looks up as a username only. Say the username.
 emailInstruction=Enter your username, as given in the message that opened your account. Your e-mail address is not accepted here. We will send you a link to choose a new password.
-emailSentMessage=If an account has this username, you will receive an e-mail shortly with further instructions.
 {% endif %}

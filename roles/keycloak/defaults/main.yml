@@ -139,11 +139,15 @@ keycloak_smtp_password: ""
 keycloak_reset_password_allowed: "{{ keycloak_smtp_host | length > 0 }}"
 
 # Whether Keycloak's own pages accept the e-mail address in place of the
-# username. Off: Antares-Web files an account under exactly what was typed
-# at its login, so the connector refuses anything but the username as
-# Keycloak spells it (roles/antares_auth/files/kc-rest/app.py), and a
-# Keycloak that accepted the address would let a user into the account page
-# with what Antares-Web then refuses. Off, both give the same answer.
+# username: its login page and its "Forgot Password?" page alike, since
+# Keycloak decides both on this one realm setting. Antares-Web takes the
+# username only either way: it files an account under exactly what was
+# typed at its login, so the connector refuses anything but the username as
+# Keycloak spells it (roles/antares_auth/files/kc-rest/app.py).
+#   - off: every page gives the same answer, and a member who forgot their
+#     password has to remember their username to get a new one;
+#   - on: the address gets them a new password, and also opens their
+#     account page, which Antares-Web then refuses.
 keycloak_login_with_email: false
 
 # How long a link the realm mails to a user stays valid, in seconds: the
