@@ -118,6 +118,10 @@ all:
         This test platform processes your username and the record of
         your actions, only to run it.
 
+      # The same for the "Forgot password?" link of the login form, which
+      # the builder, with no Keycloak in view, would otherwise leave out.
+      antarest_login_forgot_password_url: /auth/realms/antares/login-actions/reset-credentials?client_id=account-console
+
       # Left at the default of antares_defaults, which is true. The builder
       # is not a cluster node, but this is also what decides whether the
       # accounting database's images are archived, and the `slurm` and

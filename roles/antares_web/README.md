@@ -9,7 +9,7 @@ repository, and `tasks/` is split by concern rather than by order.
 | `data_volume.yml` | Puts `antarest_data_dir` on its own block device, before anything creates it. Refuses a device that is not blank |
 | `checkout.yml` | Clones AntaREST at `antarest_version`, reset at every run |
 | `load_artifacts.yml` | `archive` mode: loads the images and unpacks the web application produced by `build.yml` |
-| `patch_frontend.yml` | Replaces the hard-coded "NNI" login label, located by content rather than by path |
+| `patch_frontend.yml` | Replaces the hard-coded "NNI" login label, located by content rather than by path, adds the "Forgot password?" link under the login form and replaces the privacy notice of the first login |
 | `build_frontend.yml` | Builds the web application in a Node image pinned to `webapp/.nvmrc` |
 | `build_image.yml` | Stacks a derived image on the upstream one, adding the `antares` account so the UID matches the shared `/home` |
 | `ssh_key.yml` | The key Antares-Web submits jobs with, authorised on the front-end by `antares_ssh_access` |

@@ -53,6 +53,32 @@
         quiet: true
 
 # ---------------------------------------------------------------------------
+#  The "Forgot password?" link of the login form
+# ---------------------------------------------------------------------------
+# After the label above, which edits the same file. Located by content, like
+# it: the login form is the file holding the username field.
+- name: Add a "Forgot password?" link under the login form
+  when: antarest_login_forgot_password_url | length > 0
+  block:
+    - name: Locate the login form
+      ansible.builtin.command:
+        cmd: "grep -rlF --include=*.tsx 'autoComplete=\"current-password\"' webapp/src/routes/login"
+        chdir: "{{ antarest_dir }}"
+      register: antarest_login_form
+      changed_when: false
+      failed_when: antarest_login_form.stdout_lines | length != 1
+
+    - name: Add the link
+      ansible.builtin.script:
+        cmd: >-
+          patch_login_forgot_password.py
+          {{ (antarest_dir ~ '/' ~ antarest_login_form.stdout_lines[0]) | quote }}
+          {{ antarest_login_forgot_password_url | quote }}
+          {{ antarest_login_forgot_password_label | quote }}
+        executable: python3
+      changed_when: true
+
+# ---------------------------------------------------------------------------
 #  The privacy notice of the first login
 # ---------------------------------------------------------------------------
 # Upstream shows RTE's own notice (in French, about one of RTE's applications)

@@ -195,3 +195,16 @@ The default reuses the project's translation key so the field displays "Username
 
 The target file changed location between releases (`webapp/src/components/wrappers/LoginWrapper.tsx` up to 2.19, `webapp/src/routes/login/index.tsx` from 2.33 on), so the task locates it by content rather than a fixed path. If a future version removes the label the task reports it and does nothing.
 
+## "Forgot password?" link on the login form
+
+Antares-Web has no page for a forgotten password. With Keycloak, the page that mails a new link is Keycloak's own, under `/auth/realms/<realm>/`, and a member who forgot their password knows the login form of Antares-Web and nothing else. The playbook adds a link under that form, below Sign in:
+
+```yaml
+antarest_login_forgot_password_url: /auth/realms/antares/login-actions/reset-credentials?client_id=account-console
+antarest_login_forgot_password_label: "Forgot password?"
+```
+
+The URL is computed by default, and set only when that page exists: Keycloak logs Antares-Web users in (`antares_auth_provider: keycloak`), its account pages are in the application tier (`keycloak_account_public`) and it has a mail relay (`keycloak_reset_password_allowed`, on with `keycloak_smtp_host`). Otherwise it is empty and there is no link. It is a path on the same host, so one built web application serves any domain. Keycloak's page asks for the username, mails the link, and after the new password the member lands on their account page; the mail itself names Antares-Web and its address (see `docs/authentication.md`).
+
+The link is added to the file holding the password field under `webapp/src/routes/login/`, by `roles/antares_web/files/patch_login_forgot_password.py`, after the label above. Like the privacy notice, each edit must match exactly once, a release that moves what it edits stops the build by name, the CI build sets the URL so the check runs on every pull request, and a change of the URL or the label rebuilds the web application.
+

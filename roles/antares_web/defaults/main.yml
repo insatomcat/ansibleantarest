@@ -334,6 +334,26 @@ antarest_frontend_stamp_file: "{{ antarest_deploy_dir }}/.frontend-build-stamp"
 antarest_patch_login_label: true
 antarest_login_username_label: '{t("global.username")}'
 
+# A "Forgot password?" link under the login form. Antares-Web has no page for
+# it: with Keycloak, the page that mails a new link is Keycloak's own, and a
+# member who forgot their password knows the login form and nothing else. On
+# by default when that page exists, that is when Keycloak logs Antares-Web
+# users in, serves its pages in the application tier and has a mail relay.
+# A path on the same host, so the built web application does not carry the
+# domain. Empty: no link. keycloak_reset_password_allowed and
+# keycloak_smtp_host are defaults of the keycloak role, which build.yml does
+# not load, hence the fallback that repeats the former.
+antarest_login_forgot_password_url: >-
+  {{ (keycloak_relative_path ~ '/realms/' ~ keycloak_realm
+      ~ '/login-actions/reset-credentials?client_id=account-console')
+     if (keycloak_enabled | bool
+         and antares_auth_provider == 'keycloak'
+         and keycloak_account_public | bool
+         and keycloak_reset_password_allowed
+             | default(keycloak_smtp_host | default('') | length > 0) | bool)
+     else '' }}
+antarest_login_forgot_password_label: "Forgot password?"
+
 # The notice shown once per browser at the first login, in Markdown. Empty
 # keeps upstream's, which is RTE's own text about one of RTE's applications,
 # in French, behind an Accept / Sign out dialog. Set, it replaces that text and
