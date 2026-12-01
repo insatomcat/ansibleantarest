@@ -1,0 +1,32 @@
+---
+# The second half of tasks/selinux.yml, run by the last play of site.yml
+# rather than from main.yml: by then every unit carries the labels SELinux
+# asks for, so switching to enforcing denies nothing that runs. A no-op on a
+# machine that was enforcing already, which is every RHEL rebuild booted from
+# a stock image. Switching from permissive needs no reboot.
+
+- name: Read the SELinux mode the machine runs in
+  ansible.builtin.command: getenforce
+  register: common_selinux_final_mode
+  changed_when: false
+  check_mode: false
+
+# Off means the common play did not run in this invocation, or failed to turn
+# it on: enforcing cannot be set at runtime then, only written down for a
+# boot that selinux=0 would still keep off.
+- name: Check SELinux is on before asking for enforcing
+  ansible.builtin.assert:
+    that:
+      - common_selinux_final_mode.stdout != 'Disabled'
+    fail_msg: >-
+      SELinux is off on {{ inventory_hostname }}. The common play turns it on
+      (site.yml --tags common, which reboots the machine), this one only
+      switches it to enforcing afterwards. Set selinux_enforcing to false to
+      leave it off.
+    quiet: true
+  when: not ansible_check_mode
+
+- name: Make SELinux enforcing, now and at every boot
+  ansible.posix.selinux:
+    state: enforcing
+    policy: targeted

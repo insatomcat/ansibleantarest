@@ -293,3 +293,30 @@
     - role: oom_protect
       when: slurm_confine_memory | default(true) | bool
 
+# ---------------------------------------------------------------------------
+#  SELinux enforcing
+#
+#  Last of all, on the RedHat family. Where the image had SELinux switched
+#  off, the common play turned it back on in permissive mode and the whole
+#  deployment ran that way; every unit now carries the labels it needs, so
+#  enforcing can be switched on at runtime, without a reboot, and denies
+#  nothing that runs. On a machine that was enforcing already, which is every
+#  stock image but Oracle's on OCI, this play changes nothing. Tagged on its
+#  own: a run limited to --tags common turns SELinux on and leaves it
+#  permissive, which is safe on a machine whose units predate it. See
+#  roles/common/tasks/selinux.yml and docs/requirements.md.
+# ---------------------------------------------------------------------------
+- name: SELinux enforcing, now that every unit carries its labels
+  hosts: all:!builder
+  become: true
+  tags: selinux
+  roles:
+    - antares_defaults
+  tasks:
+    - name: Make SELinux enforcing
+      ansible.builtin.include_role:
+        name: common
+        tasks_from: selinux_enforce
+      when:
+        - ansible_facts['os_family'] == 'RedHat'
+        - selinux_enforcing | bool

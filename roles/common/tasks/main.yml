@@ -19,6 +19,15 @@
     name: "{{ common_packages }}"
     state: present
 
+# Early, because it may reboot the machine: nothing is deployed on a fresh one
+# yet. After the packages, which bring the python bindings the selinux module
+# needs.
+- name: Turn SELinux back on where the image switched it off
+  ansible.builtin.include_tasks: selinux.yml
+  when:
+    - ansible_facts['os_family'] == 'RedHat'
+    - selinux_enforcing | bool
+
 # The group and the user task would both fail on a host where the pair is
 # taken, with a message that says nothing about which account is in the way, so
 # name it here. `check_mode: false` so that a --check run validates the pair
