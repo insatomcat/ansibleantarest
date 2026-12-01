@@ -17,6 +17,8 @@
 #      of which has to let the peers through and keep everyone else out,
 #    - the journal: the one thing every answer above is read from, which is
 #      worth nothing if it is wiped at the next reboot,
+#    - SELinux on the RedHat family: enforcing, and nothing left in the boot
+#      configuration that would switch it off after the next kernel,
 #    - the monitoring: every machine of the fleet is really being scraped, the
 #      Slurm exporter really reaches the controller, and Grafana really
 #      answers through the front door. The first of those is only visible from
@@ -36,8 +38,9 @@
 #  when slurm_enabled is false, the firewall ones when
 #  hardening_firewall_enabled is false - a deployment filtered by a cloud
 #  security group instead has nothing on the machine to check - the journal
-#  one when the hardening role was told to leave the journal alone, and the
-#  monitoring one when monitoring_enabled is false.
+#  one when the hardening role was told to leave the journal alone, the
+#  SELinux one when selinux_enforcing is false, and the monitoring one when
+#  monitoring_enabled is false.
 #
 #  Note on `hostvars[inventory_hostname]` below, where `ansible_host` would
 #  read more naturally: a task with delegate_to takes its connection
@@ -1510,6 +1513,53 @@
       when:
         - hardening_enabled | bool
         - hardening_journal_persistent | bool
+
+- name: SELinux is enforcing, and stays so after the next kernel
+  hosts: all:!builder
+  become: true
+  gather_facts: false
+  tags: [verify, selinux]
+  roles:
+    - antares_defaults
+
+  tasks:
+
+    # A machine whose image switched SELinux off deploys and passes every
+    # other check of this playbook just as well, which is why it is asked
+    # here and not inferred. The files are the boot entries and the two
+    # places a new kernel takes its command line from: a selinux=0 left in
+    # one of them is SELinux off again after the next security kernel and
+    # its reboot. See roles/common/tasks/selinux.yml.
+    - name: Read the SELinux mode and look for selinux=0 in the boot configuration
+      ansible.builtin.shell: |
+        set -u
+        getenforce
+        for f in /etc/kernel/cmdline /etc/default/grub /boot/loader/entries/*.conf; do
+          [ -e "$f" ] && grep -qw 'selinux=0' "$f" && echo "$f"
+        done
+        true
+      register: verify_selinux
+      changed_when: false
+      when:
+        - ansible_facts['os_family'] == 'RedHat'
+        - selinux_enforcing | bool
+
+    - name: Check SELinux is enforcing and nothing switches it off at boot
+      ansible.builtin.assert:
+        that:
+          - verify_selinux.stdout_lines[0] == 'Enforcing'
+          - verify_selinux.stdout_lines[1:] | length == 0
+        fail_msg: >-
+          SELinux on {{ inventory_hostname }} is
+          {{ verify_selinux.stdout_lines[0] }}{{ ', and selinux=0 is still in '
+          ~ (verify_selinux.stdout_lines[1:] | join(', '))
+          if verify_selinux.stdout_lines[1:] | length > 0 else '' }}.
+          A full run of site.yml turns it on and makes it enforcing; set
+          selinux_enforcing to false to leave it as it is.
+        quiet: true
+      when:
+        - ansible_facts['os_family'] == 'RedHat'
+        - selinux_enforcing | bool
 
 # ---------------------------------------------------------------------------
 #  The firewall

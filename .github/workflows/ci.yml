@@ -279,6 +279,7 @@ jobs:
               "label": "Oracle Linux 9",
               "image": "https://yum.oracle.com/templates/OracleLinux/OL9/u8/x86_64/OL9U8_x86_64-kvm-b293.qcow2",
               "slurm": "always",
+              "selinux_off": true,
               "xpansion": true,
               "web_mb": 2560,
               "node_mb": 768
@@ -612,10 +613,62 @@ jobs:
 
           ~/.local/bin/vm 'cat /etc/os-release; uname -r; getenforce || true; df -h /; free -m'
 
+      # Oracle's own image on OCI boots with selinux=0 in every boot entry, in
+      # /etc/kernel/cmdline and in /etc/default/grub; the KVM template booted
+      # here does not. The target flagged `selinux_off` is made to look like
+      # the OCI image before the deploy, so that the path of
+      # roles/common/tasks/selinux.yml that turns SELinux back on, relabel and
+      # reboot included, runs on every pull request rather than only on OCI.
+      - name: Switch SELinux off the way the OCI image does
+        if: ${{ matrix.target.selinux_off }}
+        run: |
+          set -euo pipefail
+          before=$(vm 'cat /proc/sys/kernel/random/boot_id')
+          vm 'sudo sh -s' <<'EOF'
+          set -eu
+          grubby --update-kernel=ALL --args=selinux=0
+          sed -i 's/^GRUB_CMDLINE_LINUX="/&selinux=0 /' /etc/default/grub
+          if [ -e /etc/kernel/cmdline ]; then sed -i 's/$/ selinux=0/' /etc/kernel/cmdline; fi
+          systemd-run --on-active=2 systemctl reboot
+          EOF
+          for _ in $(seq 1 60); do
+            sleep 5
+            now=$(vm 'cat /proc/sys/kernel/random/boot_id' 2>/dev/null) || continue
+            [ "$now" != "$before" ] && break
+          done
+          mode=$(vm getenforce)
+          if [ "$mode" != Disabled ]; then
+            echo "::error::SELinux is $mode after the reboot meant to switch it off"
+            exit 1
+          fi
+
       - name: Deploy from the artefacts
         run: |
           ansible-playbook -i inventory/ci-vm.yml site.yml \
             -e antarest_image_source=archive
+
+      # The standalone job runs no verify.yml, which holds the same check.
+      - name: Check SELinux is enforcing on the RedHat family
+        run: |
+          set -euo pipefail
+          mode=$(vm 'if [ -e /etc/redhat-release ]; then getenforce; else echo not-el; fi')
+          if [ "$mode" != Enforcing ] && [ "$mode" != not-el ]; then
+            echo "::error::SELinux is $mode on ${{ matrix.target.label }} after site.yml"
+            exit 1
+          fi
+          # A file at a time: grep answers 2 for a missing file even when
+          # another one matched, which would read as "not found".
+          left=$(vm 'sudo sh -s' <<'EOF'
+          for f in /etc/kernel/cmdline /etc/default/grub /boot/loader/entries/*.conf; do
+            [ -e "$f" ] && grep -qw 'selinux=0' "$f" && echo "$f"
+          done
+          true
+          EOF
+          )
+          if [ -n "$left" ]; then
+            echo "::error::selinux=0 is still in the boot configuration: $left"
+            exit 1
+          fi
 
       # site.yml already waits for /api/health before it finishes. What is
       # checked here is what a deployment is actually for: every unit up, the

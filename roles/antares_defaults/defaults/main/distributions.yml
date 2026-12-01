@@ -16,7 +16,8 @@
 #  therefore does for it:
 #    - EPEL and CRB, for htop, fail2ban, certbot and the Slurm build below,
 #    - SELinux, which is enforcing out of the box: the bind mounts of the
-#      containers are labelled and the NFS booleans are set,
+#      containers are labelled and the NFS booleans are set. Not every cloud
+#      image keeps it that way, see selinux_enforcing below,
 #    - firewalld, which is enabled out of the box and would drop the traffic
 #      this deployment expects: see the hardening section at the bottom,
 #    - Slurm, which no EL repository ships: it comes from OpenHPC, see
@@ -66,6 +67,14 @@ supported_distros:
   - "Rocky 10"
   - "CentOS 9"
   - "CentOS 10"
+
+# RedHat family only. Make SELinux enforcing, and turn it back on first when
+# the image ships it switched off on the kernel command line, as Oracle's own
+# image on OCI does: permissive, a full relabel and a reboot in the common
+# role, enforcing in the last play of site.yml. Shared: verify.yml checks the
+# mode against it. Set to false to leave SELinux as the machine has it; the
+# rest of the playbook adapts to whatever it finds. See docs/requirements.md.
+selinux_enforcing: true
 
 # Set /etc/hostname to the inventory short name (needs a reboot to fully apply).
 # Shared: a Slurm daemon refuses to start when the machine does not answer to

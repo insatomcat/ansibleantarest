@@ -1,0 +1,99 @@
+---
+# Some EL cloud images ship SELinux switched off on the kernel command line.
+# Oracle's own Oracle Linux 9.7 image on OCI boots with `selinux=0` in every
+# boot entry, in /etc/kernel/cmdline and in /etc/default/grub, while
+# /etc/selinux/config still says enforcing. getenforce answers Disabled, and
+# the rest of this playbook, which adapts to what it finds (the `,z` of
+# container_volume_opts, the NFS booleans, the Let's Encrypt fcontext),
+# deploys a working machine without any of it. Nothing fails, so nothing
+# says so.
+#
+# Turning it back on follows the procedure Red Hat documents for a machine
+# that had it disabled: permissive first and a full relabel at the next boot,
+# since every file written while it was off carries no label at all, then a
+# reboot. Enforcing comes in the last play of site.yml (tasks/
+# selinux_enforce.yml), once every unit has been rewritten with the labels
+# this mode asks for. On a machine already deployed with SELinux off,
+# enforcing straight after this reboot would deny every running container its
+# bind mounts until the run reached its unit, and booting enforcing on an
+# unlabelled disk is what that procedure warns against.
+
+- name: Read the SELinux mode the machine runs in
+  ansible.builtin.command: getenforce
+  register: common_selinux_mode
+  changed_when: false
+  check_mode: false
+
+# Whatever the mode, a `selinux=0` left in either of these comes back:
+# kernel-install builds the boot entry of every new kernel from
+# /etc/kernel/cmdline, and grub2-mkconfig rebuilds the entries from
+# /etc/default/grub. dnf-automatic installs security kernels on its own, so
+# the next one would switch SELinux off again at the reboot after it. The
+# selinux module below only edits the existing boot entries, through grubby.
+- name: Look for the files new kernels take their command line from
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - /etc/kernel/cmdline
+    - /etc/default/grub
+  register: common_cmdline_files
+
+# The parameter alone, wherever it sits: after a space, or first inside the
+# quotes of GRUB_CMDLINE_LINUX.
+- name: Take selinux=0 out of the command line of new kernels
+  ansible.builtin.replace:
+    path: "{{ item.item }}"
+    regexp: '[ \t]*(?<![^\s"])selinux=0(?![^\s"])'
+    replace: ''
+  loop: "{{ common_cmdline_files.results | selectattr('stat.exists') | list }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Turn SELinux back on, permissive until the end of the run
+  when: common_selinux_mode.stdout == 'Disabled'
+  block:
+    # Also covers an image that disables it in /etc/selinux/config rather than
+    # on the command line: the module then has no boot entry to change.
+    - name: Switch the configuration to permissive and drop selinux=0 from every boot entry
+      ansible.posix.selinux:
+        state: permissive
+        policy: targeted
+        update_kernel_param: true
+
+    # No `creates:`. The EL images carry selinux-autorelabel-mark.service,
+    # which touches an empty /.autorelabel at every boot with SELinux off, so
+    # the file is usually there already; fixfiles rewrites it with -F, which
+    # it forces anyway while SELinux is off. The block only runs on a machine
+    # in that state, so this does not make the role report a change on every
+    # run.
+    - name: Ask for a full relabel at the next boot
+      ansible.builtin.command: fixfiles -F onboot
+
+    # The relabel runs in a boot of its own, without sshd, and reboots the
+    # machine once more when it is done. The test command is what tells the
+    # second boot from the first, should sshd ever answer in between. The
+    # whole cycle took two to four minutes on OCI machines holding about a
+    # million files; the timeout is long because a data volume already
+    # mounted is relabelled as well, and it grows with what it holds.
+    - name: Reboot, relabel every filesystem, reboot again
+      ansible.builtin.reboot:
+        msg: "Rebooting to turn SELinux on (relabel, then permissive)"
+        reboot_timeout: 1800
+        test_command: test ! -e /.autorelabel && test "$(getenforce)" = Permissive
+
+    # The facts of the run still say disabled, and container_volume_opts, the
+    # NFS roles and the front door all read them.
+    - name: Gather the facts again, now that SELinux is on
+      ansible.builtin.setup:
+
+    - name: Check SELinux came back on
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.selinux.status == 'enabled'
+        fail_msg: >-
+          SELinux is still off on {{ inventory_hostname }} after the reboot
+          that should have turned it on. Look for selinux=0 in /proc/cmdline
+          and in `grubby --info=ALL`, and for SELINUX=disabled in
+          /etc/selinux/config. Set selinux_enforcing to false to leave it off.
+        quiet: true
+      when: not ansible_check_mode

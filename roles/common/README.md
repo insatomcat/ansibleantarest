@@ -8,6 +8,8 @@ specific to Antares-Web.
 |---|---|
 | `preflight.yml` | Refuses a distribution that is not in `supported_distros`, by name, before anything is installed |
 | `packages.yml` | Prepares the package manager: the dpkg lock timeout on the Debian family, CRB and EPEL on the RedHat one |
+| `selinux.yml` | RedHat family: takes `selinux=0` out of the boot configuration, and where SELinux was off, turns it on in permissive mode with a full relabel and a **reboot** |
+| `selinux_enforce.yml` | Not called from `main.yml`: the last play of `site.yml` includes it to switch to enforcing once every unit carries its labels |
 | `main.yml` | Base packages, the `antares` account, the hostname, `/etc/hosts` for the cluster, time synchronisation |
 
 **The account is the contract.** `antares_uid` / `antares_gid` have to be free

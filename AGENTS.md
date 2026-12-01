@@ -42,7 +42,7 @@ commented.
 
 - `site.yml` - the deployment. Reads the plays in order: facts, common,
   hardening, the node exporter of every machine, then the Slurm half, then
-  Antares-Web. Every play that is not aimed at a group targets `all:!builder`:
+  Antares-Web, and SELinux enforcing last (see `roles/common/tasks/selinux.yml`). Every play that is not aimed at a group targets `all:!builder`:
   a builder is not a machine of the deployment, `build.yml` sets it up itself,
   and the same difference is taken in the firewall's peer set, in the
   Prometheus targets and in `verify.yml`. Every role is guarded by a `when:`
