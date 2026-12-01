@@ -258,6 +258,30 @@
           is not an HTML document, so webapp/dist is not what nginx serves.
         quiet: true
 
+    # The first thing the front end fetches, for the address of the API: an
+    # interface that loads without it shows a login form that can reach
+    # nothing. The antares_web role copies it into the web application, see
+    # roles/antares_web/tasks/nginx.yml.
+    - name: Ask nginx for the front end configuration
+      ansible.builtin.uri:
+        url: "{{ verify_web_probe_url | trim }}/config.json"
+        headers: "{{ verify_web_auth }}"
+        return_content: true
+        validate_certs: false
+      register: verify_web_config
+      delegate_to: "{{ verify_web_probe_from }}"
+      become: false
+
+    - name: Check the front end is told where the API is
+      ansible.builtin.assert:
+        that: (verify_web_config.json | default({})).restEndpoint | default('') | length > 0
+        fail_msg: >-
+          {{ verify_web_url }}/config.json answered {{ verify_web_config.status }}
+          without a restEndpoint, so the interface cannot find the API. It is
+          webapp/dist/config.json on the machine, a copy of
+          resources/deploy/web.config.json; see roles/antares_web/tasks/nginx.yml.
+        quiet: true
+
     # Deliberately a wrong password: what is under test is that the /api/
     # location reaches the backend and that the backend routes the request.
     # A 502 or a 404 is the failure that matters, and 404 is what a wrong
