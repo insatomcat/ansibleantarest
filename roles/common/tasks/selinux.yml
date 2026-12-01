@@ -60,12 +60,14 @@
         policy: targeted
         update_kernel_param: true
 
-    # -F also resets the customizable types, which is what a disk that never
-    # had a label needs.
+    # No `creates:`. The EL images carry selinux-autorelabel-mark.service,
+    # which touches an empty /.autorelabel at every boot with SELinux off, so
+    # the file is usually there already; fixfiles rewrites it with -F, which
+    # it forces anyway while SELinux is off. The block only runs on a machine
+    # in that state, so this does not make the role report a change on every
+    # run.
     - name: Ask for a full relabel at the next boot
       ansible.builtin.command: fixfiles -F onboot
-      args:
-        creates: /.autorelabel
 
     # The relabel runs in a boot of its own, without sshd, and reboots the
     # machine once more when it is done. The test command is what tells the
