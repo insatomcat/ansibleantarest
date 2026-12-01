@@ -81,10 +81,11 @@ antarest_worker_volumes: >-
 # end. tasks/nginx.yml compares the two and reports a change upstream.
 antarest_nginx_conf_source: "{{ antarest_deploy_dir }}/nginx.conf"
 
+# No mount of the front end's config.json: tasks/nginx.yml copies it into the
+# web application, see there why.
 antarest_nginx_volumes: >-
   {{ [antarest_nginx_conf_source ~ ':/etc/nginx/conf.d/default.conf:ro',
-      antarest_dir ~ '/webapp/dist:/www:ro',
-      antarest_dir ~ '/resources/deploy/web.config.json:/www/config.json:ro']
+      antarest_dir ~ '/webapp/dist:/www:ro']
      | map('regex_replace', '$', _antarest_volume_opts) | list }}
 
 # The quadlet units, rendered into /etc/containers/systemd. Order is irrelevant,

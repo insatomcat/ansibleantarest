@@ -35,6 +35,24 @@
     mode: "0644"
   notify: Restart Antares-Web
 
+# The front end reads its endpoints from /config.json, which the project ships
+# outside the bundle, as resources/deploy/web.config.json. It used to be
+# bind-mounted onto /www/config.json, a file mount inside the read-only mount
+# of /www: its target has to exist in the directory below, and crun used to
+# create it there, an empty file owned by root in webapp/dist. The crun of
+# the CentOS Stream 10 images of late 2026 no longer does, and the container
+# never starts ("open `.../merged/www/config.json`: No such file or
+# directory"). A copy inside the bundle needs no second mount, on any
+# runtime. Static content: nginx serves the new file without a restart.
+- name: Put the front end configuration inside the web application
+  ansible.builtin.copy:
+    src: "{{ antarest_dir }}/resources/deploy/web.config.json"
+    dest: "{{ antarest_dir }}/webapp/dist/config.json"
+    remote_src: true
+    owner: "{{ antares_user }}"
+    group: "{{ antares_group }}"
+    mode: "0644"
+
 - name: Deploy the nginx quadlet unit
   ansible.builtin.template:
     src: quadlet/antares-nginx.container.j2
