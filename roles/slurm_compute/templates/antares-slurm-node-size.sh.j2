@@ -4,7 +4,12 @@
 # Rewrites the line of this node in slurm.conf from what the machine really
 # has, before slurmctld and slurmd start: slurmd -C for the CPU topology,
 # and the same {{ slurm_node_memory_ratio | default(95) }} % of MemTotal the
-# playbook uses for RealMemory. Run by antares-slurm-node-size.service.
+# playbook uses for RealMemory.
+{% if inventory_hostname in (groups['antares_web'] | default([])) %}
+# Then, before Antares-Web starts, the number of cores its Slurm launcher
+# lets one study ask for.
+{% endif %}
+# Run by antares-slurm-node-size.service.
 set -euo pipefail
 conf={{ (slurm_conf_dir ~ '/slurm.conf') | quote }}
 node={{ slurm_node_name | quote }}
@@ -44,11 +49,65 @@ part_old=""; part_new=""
 
 if [[ $new == "$old" && $part_new == "$part_old" ]]; then
   echo "slurm.conf already describes $node as it is: CPUs=$cpus RealMemory=$(( mem - reserve ))"
+else
+  tmp=$(mktemp "$conf.XXXXXX")
+  awk -v node="NodeName=$node " -v line="$new" -v pold="$part_old" -v pnew="$part_new" \
+    'index($0, node) == 1 { print line; next } pold != "" && $0 == pold { print pnew; next } { print }' "$conf" > "$tmp"
+  chmod 0644 "$tmp"
+  mv "$tmp" "$conf"
+  echo "slurm.conf rewritten for $node: $old -> $new${part_new:+ ; $part_new}"
+fi
+{% if inventory_hostname in (groups['antares_web'] | default([])) %}
+
+# The launch dialog of Antares-Web offers a study at most the `max` of the
+# Slurm launcher's nb_cores, which the playbook renders from the cores the
+# node had then. Left as it was, a grown machine would still cap a study at
+# its old size, and a shrunk one would let a study ask for cores the node no
+# longer has and wait for them forever. A maximum equal to the CPUs the node
+# had was following the node and follows it again; any other value was set
+# on purpose and is only brought down to what the node has. min and default
+# come down with it: Antares-Web refuses to start unless
+# 1 <= min <= default <= max.
+web_conf={{ (antarest_deploy_dir ~ '/config.prod.yaml') | quote }}
+[[ -f $web_conf ]] || { echo "no $web_conf yet, no launcher to describe the node to"; exit 0; }
+old_cpus=$(sed -n 's/.* CPUs=\([0-9]*\).*/\1/p' <<<"$old")
+
+# The nb_cores block of the launcher whose id is slurm, laid out as
+# config.prod.yaml.j2 renders it. With set, its three values are replaced in
+# place, the rest of the file printed as it is; without, they are printed.
+nb_cores() {
+  awk -v set="${1:-}" -v vmin="${2:-}" -v vdef="${3:-}" -v vmax="${4:-}" '
+    /^    - id: / { slurm = ($3 == "slurm") }
+    /^[^ ]/ { slurm = 0 }
+    nb && !/^        [^ ]/ { nb = 0 }
+    nb && $1 == "min:" { if (set) sub(/[0-9]+$/, vmin); else print "min", $2 }
+    nb && $1 == "default:" { if (set) sub(/[0-9]+$/, vdef); else print "default", $2 }
+    nb && $1 == "max:" { if (set) sub(/[0-9]+$/, vmax); else print "max", $2 }
+    slurm && $1 == "nb_cores:" { nb = 1 }
+    set { print }' "$web_conf"
+}
+cur=$(nb_cores)
+cur_min=$(awk '$1 == "min" { print $2 }' <<<"$cur")
+cur_def=$(awk '$1 == "default" { print $2 }' <<<"$cur")
+cur_max=$(awk '$1 == "max" { print $2 }' <<<"$cur")
+[[ $cur_min =~ ^[0-9]+$ && $cur_def =~ ^[0-9]+$ && $cur_max =~ ^[0-9]+$ ]] \
+  || { echo "no min, default and max under the nb_cores of the Slurm launcher in $web_conf" >&2; exit 1; }
+
+new_max=$cur_max
+if (( cur_max == old_cpus )); then new_max=$cpus; fi
+if (( new_max > cpus )); then new_max=$cpus; fi
+new_def=$(( cur_def < new_max ? cur_def : new_max ))
+new_min=$(( cur_min < new_def ? cur_min : new_def ))
+
+if (( new_min == cur_min && new_def == cur_def && new_max == cur_max )); then
+  echo "the Slurm launcher already offers at most $cur_max cores"
   exit 0
 fi
-tmp=$(mktemp "$conf.XXXXXX")
-awk -v node="NodeName=$node " -v line="$new" -v pold="$part_old" -v pnew="$part_new" \
-  'index($0, node) == 1 { print line; next } pold != "" && $0 == pold { print pnew; next } { print }' "$conf" > "$tmp"
-chmod 0644 "$tmp"
-mv "$tmp" "$conf"
-echo "slurm.conf rewritten for $node: $old -> $new${part_new:+ ; $part_new}"
+# Written over the file rather than moved onto it, which keeps its owner, its
+# mode and the SELinux label the containers read it under.
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+nb_cores set "$new_min" "$new_def" "$new_max" > "$tmp"
+cat "$tmp" > "$web_conf"
+echo "Slurm launcher nb_cores rewritten: min $cur_min -> $new_min, default $cur_def -> $new_def, max $cur_max -> $new_max"
+{% endif %}

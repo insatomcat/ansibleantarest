@@ -2,7 +2,13 @@
 [Unit]
 Description=Describe this node to Slurm as it really is
 After=local-fs.target
+{% if inventory_hostname in (groups['antares_web'] | default([])) %}
+# The containers that read config.prod.yaml, whose Slurm launcher settings
+# the script rewrites: they have to start after it.
+Before=slurmctld.service slurmd.service antarest.service antarest-celery-worker.service antarest-celery-beat.service
+{% else %}
 Before=slurmctld.service slurmd.service
+{% endif %}
 
 [Service]
 Type=oneshot
