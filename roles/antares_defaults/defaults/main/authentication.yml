@@ -53,7 +53,8 @@ keycloak_account_public: true
 # Keycloak's pages:
 #   - login: Keycloak's own, with a link to Antares-Web on the page a member
 #     lands on after following a link mailed from the console ("Credential
-#     reset"), where Keycloak shows none;
+#     reset"), where Keycloak shows none, and the "Back to Login" of the
+#     "Forgot Password?" page leading to the login of Antares-Web;
 #   - admin: the console of the realm, without the tabs of an account that
 #     its administrators have no use for (keycloak_admin_hidden_tabs).
 # The console of the master realm keeps its own theme. Empty, Keycloak's
