@@ -164,7 +164,8 @@ keycloak_action_token_lifespan: 1800
 # installed, and it does not run this role.
 
 # Where the links of the login theme to Antares-Web point: "Open Antares
-# Web" on the info page, and "Back to Login" on the "Forgot Password?" page.
+# Web" on the info page, and "Back to Login" on the "Forgot Password?" page
+# and on the page that answers it.
 # And what the first one says. Antares-Web is served at the root of the name
 # Keycloak lives under, so the root is right wherever the realm is reached
 # from.
