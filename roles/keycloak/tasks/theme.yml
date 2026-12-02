@@ -1,11 +1,13 @@
 ---
 # The theme of the realm, on top of Keycloak's own:
-#   - login: one page, Keycloak's info page with a link to Antares-Web where
+#   - login: two pages. Keycloak's info page with a link to Antares-Web where
 #     Keycloak shows none, which is the page a member lands on after following
 #     a link mailed from the console. Why, in files/theme/info.ftl. And
-#     the wording of the "Forgot Password?" page: a conditional answer,
-#     and with e-mail login off a sentence asking for the username alone.
-#     Why, in templates/theme/messages_en.properties.j2;
+#     the "Forgot Password?" page, whose "Back to Login" leads to the login
+#     of Antares-Web the member came from. Why, in
+#     files/theme/login-reset-password.ftl. Its wording too: a conditional
+#     answer, and with e-mail login off a sentence asking for the username
+#     alone. Why, in templates/theme/messages_en.properties.j2;
 #   - email: the set-password and reset mails, which also give the username
 #     of the account and the address of Antares-Web, where only the
 #     username is accepted. Why, in files/theme/email/html/executeActions.ftl;
@@ -35,13 +37,16 @@
     - "{{ keycloak_theme_dir }}/email/text"
     - "{{ keycloak_theme_dir }}/email/messages"
 
-- name: Install the info page of the login theme
+- name: Install the pages of the login theme
   ansible.builtin.copy:
-    src: theme/info.ftl
-    dest: "{{ keycloak_theme_dir }}/login/info.ftl"
+    src: "theme/{{ item }}"
+    dest: "{{ keycloak_theme_dir }}/login/{{ item }}"
     owner: root
     group: root
     mode: "0644"
+  loop:
+    - info.ftl
+    - login-reset-password.ftl
   notify: Restart Keycloak
 
 - name: Install the mails of the theme

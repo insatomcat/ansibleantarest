@@ -163,9 +163,11 @@ keycloak_action_token_lifespan: 1800
 # roles/antares_defaults/: verify.yml checks the tabs against the Keycloak
 # installed, and it does not run this role.
 
-# Where that link points, and what it says. Antares-Web is served at the root
-# of the name Keycloak lives under, so the root is right wherever the realm
-# is reached from.
+# Where the links of the login theme to Antares-Web point: "Open Antares
+# Web" on the info page, and "Back to Login" on the "Forgot Password?" page.
+# And what the first one says. Antares-Web is served at the root of the name
+# Keycloak lives under, so the root is right wherever the realm is reached
+# from.
 keycloak_app_url: "/"
 keycloak_app_link_label: "Open Antares Web"
 
