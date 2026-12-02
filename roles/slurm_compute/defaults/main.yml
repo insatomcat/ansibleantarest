@@ -18,9 +18,10 @@ slurm_compute_packages:
 # describes itself to Slurm again at every boot, from what it really has:
 # resized by the provider, it would otherwise keep the CPUs and memory
 # slurm.conf was rendered with, use none of what it gained, and be taken out
-# of service by Slurm when it shrank. Off on a cluster, where slurm.conf has
-# to be the same on every node and only a playbook run may change it. See
-# docs/slurm.md.
+# of service by Slurm when it shrank. When the machine is also the web
+# machine, the same boot brings the cores the Slurm launcher of Antares-Web
+# offers to the new size. Off on a cluster, where slurm.conf has to be the
+# same on every node and only a playbook run may change it. See docs/slurm.md.
 slurm_node_autosize: >-
   {{ (groups['slurm_compute'] | default([]) | length == 1)
      and inventory_hostname in (groups['slurm_frontend'] | default([])) }}

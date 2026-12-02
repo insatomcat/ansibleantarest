@@ -7,13 +7,18 @@
 #  Antares-Web (AntaREST)
 #
 #  The version and the paths only. build.yml pins the artefacts it produces to
-#  the first, and verify.yml looks for the deployment under the second, so
-#  neither can be a default of the antares_web role. What that role alone does
-#  with the checkout is in its own defaults.
+#  the first, verify.yml looks for the deployment under the second, and the
+#  boot-time description of a standalone Slurm node rewrites the launcher
+#  settings in the configuration under antarest_deploy_dir, so none of them
+#  can be a default of the antares_web role. What that role alone does with
+#  the checkout is in its own defaults.
 # ---------------------------------------------------------------------------
 antarest_version: "v2.36.0"            # git tag, branch or commit
 antarest_base_dir: /var/antares-web
 antarest_dir: "{{ antarest_base_dir }}/AntaREST"
+# Generated configuration (never touched by git), kept out of the checkout so
+# that the checkout stays disposable.
+antarest_deploy_dir: "{{ antarest_base_dir }}/deploy"
 
 # ---------------------------------------------------------------------------
 #  Where the image and the web application come from

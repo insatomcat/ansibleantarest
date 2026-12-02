@@ -1,8 +1,4 @@
 ---
-# Generated configuration (never touched by git), kept out of the checkout so
-# that the checkout stays disposable.
-antarest_deploy_dir: "{{ antarest_base_dir }}/deploy"
-
 # Persistent state: studies, matrices, postgres data, logs. Also kept out of
 # the checkout, so that upgrading Antares-Web never puts the data at risk.
 antarest_data_dir: "{{ antarest_base_dir }}/data"
