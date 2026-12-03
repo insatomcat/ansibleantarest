@@ -1,0 +1,45 @@
+#!/bin/bash
+# {{ ansible_managed }}
+#
+# Holds the jobs of this node, all of them together, to the memory slurm.conf
+# gives the node: RealMemory, which is the machine's memory less the reserve
+# of slurm_mem_reserve_mb(_web). The cap is set on the systemd scope slurmd
+# keeps every slurmstepd and its job in, so a study too large for the node is
+# killed by the kernel inside that scope while the rest of the machine keeps
+# its memory.
+#
+# Slurm cannot do it itself here: with CR_Core it allocates no memory to a
+# job, so task/cgroup leaves the job's memory.max at max, ConstrainRAMSpace
+# or not.
+#
+# Run by slurmd.service after every start (ExecStartPost, drop-in
+# antares-job-memory.conf), which comes after antares-slurm-node-size has
+# rewritten RealMemory at boot and after the playbook has rendered a new
+# slurm.conf, and by the playbook itself when slurmd did not restart.
+set -euo pipefail
+conf={{ (slurm_conf_dir ~ '/slurm.conf') | quote }}
+node={{ slurm_node_name | quote }}
+
+mem=$(sed -n "s/^NodeName=$node .* RealMemory=\([0-9]*\).*/\1/p" "$conf" | head -1)
+[[ $mem =~ ^[0-9]+$ ]] || { echo "no RealMemory on the NodeName=$node line of $conf" >&2; exit 1; }
+
+# slurmd creates the scope while it starts. Its name carries the node's name
+# where slurmd was built for several daemons per machine (OpenHPC), not
+# elsewhere (Debian, Ubuntu); there is one slurmd on this machine either way.
+scope=""
+for _ in $(seq 1 60); do
+  scope=$(systemctl list-units --type=scope --all --plain --no-legend '*slurmstepd.scope' | awk '{ print $1; exit }')
+  [[ -n $scope ]] && break
+  sleep 1
+done
+[[ -n $scope ]] || { echo "no slurmstepd scope a minute after slurmd started" >&2; exit 1; }
+
+want=$(( mem * 1024 * 1024 ))
+if [[ $(systemctl show -p MemoryMax --value "$scope") == "$want" ]]; then
+  echo "the jobs of $node are already held to $mem MB together ($scope)"
+  exit 0
+fi
+# --runtime: gone at the next boot, where slurmd starts again and this runs
+# again with what slurm.conf says then.
+systemctl set-property --runtime "$scope" MemoryMax="${mem}M"
+echo "the jobs of $node are held to $mem MB together ($scope)"

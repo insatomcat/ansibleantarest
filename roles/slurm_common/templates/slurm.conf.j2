@@ -13,7 +13,8 @@ SlurmdSpoolDir={{ slurm_spool_dir }}/d
 SlurmctldPidFile=/run/slurmctld.pid
 SlurmdPidFile=/run/slurmd.pid
 {% if slurm_confine_memory | bool %}
-# Jobs live in cgroups, which is what holds each to the memory it was given.
+# Jobs live in cgroups, which is what holds them to their CPUs, and all of
+# them together to the RealMemory of their node (roles/slurm_compute).
 ProctrackType=proctrack/cgroup
 TaskPlugin=task/cgroup,task/affinity
 {% else %}

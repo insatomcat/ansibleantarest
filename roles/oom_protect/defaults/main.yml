@@ -1,8 +1,8 @@
 ---
 # When the memory of a machine runs out, the kernel kills the process with
-# the highest oom_score. Every simulation is held to the memory Slurm gave
-# it, but several of them together can still fill a machine; this makes sure
-# the kernel then takes a simulation, never the platform. Each service below
+# the highest oom_score. The simulations of a node, together, are held to
+# its RealMemory, but the platform can still outgrow the reserve left to it;
+# this makes sure the kernel then takes a simulation, never the platform. Each service below
 # that exists on the machine gets OOMScoreAdjust in a systemd drop-in, which
 # its processes (and the containers podman starts for it) inherit. slurmd is
 # left out on purpose: the simulations are its children and would inherit it.
