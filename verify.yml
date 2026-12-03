@@ -1289,6 +1289,39 @@
         quiet: true
       when: slurm_enabled | bool
 
+    # The jobs of a node, all together, are held to its RealMemory by a cap on
+    # the systemd scope they live in. Slurm shows nothing of it: without it,
+    # every job still runs, until one study fills the machine and takes the
+    # platform down with it. Read from the scope itself, not from the script
+    # that sets it.
+    - name: Read the memory the jobs of this node are held to
+      ansible.builtin.shell: |
+        set -euo pipefail
+        sed -n 's/^NodeName={{ slurm_node_name }} .* RealMemory=\([0-9]*\).*/\1/p' {{ (slurm_conf_dir ~ '/slurm.conf') | quote }} | head -1
+        scope=$(systemctl list-units --type=scope --all --plain --no-legend '*slurmstepd.scope' | awk '{ print $1; exit }')
+        echo "${scope:-none}"
+        if [ -n "$scope" ]; then systemctl show -p MemoryMax --value "$scope"; else echo none; fi
+      args:
+        executable: /bin/bash
+      register: verify_job_memory
+      changed_when: false
+      when: slurm_enabled | bool and slurm_confine_memory | bool
+
+    - name: Check the jobs cannot take more than the node's RealMemory
+      ansible.builtin.assert:
+        that: >-
+          verify_job_memory.stdout_lines[0] is match('^[0-9]+$')
+          and verify_job_memory.stdout_lines[2] == ((verify_job_memory.stdout_lines[0] | int) * 1048576) | string
+        fail_msg: >-
+          The jobs of {{ inventory_hostname }} ({{ verify_job_memory.stdout_lines[1] }})
+          are held to {{ verify_job_memory.stdout_lines[2] }} bytes where
+          slurm.conf gives the node {{ verify_job_memory.stdout_lines[0] }} MB:
+          a study too large for the node would take the machine down. The cap
+          is set by /usr/local/sbin/antares-slurm-job-memory at every start of
+          slurmd; `journalctl -u slurmd` shows what it said.
+        quiet: true
+      when: slurm_enabled | bool and slurm_confine_memory | bool
+
     # The solvers are installed once, on the front-end, into the shared /home.
     # A compute node that cannot execute them runs no study, and the failure
     # would only surface hours later in a job's stderr.

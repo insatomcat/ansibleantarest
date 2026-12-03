@@ -93,6 +93,66 @@
         - /usr/local/sbin/antares-slurm-node-size
         - /usr/local/sbin/antares-slurm-node-resume
 
+# The jobs of the node, all of them together, are held to its RealMemory.
+# Slurm allocates no memory with CR_Core, so task/cgroup puts no limit on a
+# job: the cap goes on the systemd scope the jobs live in, set at every start
+# of slurmd, which follows every new slurm.conf and every boot. A failure to
+# set it fails the start of slurmd: a node out of service shows at once, a
+# node where one study can take the machine down shows when it does. See
+# docs/slurm.md.
+- name: Install the memory cap of the jobs
+  when: slurm_confine_memory | bool
+  block:
+    - name: Install the script that sets it
+      ansible.builtin.template:
+        src: antares-slurm-job-memory.sh.j2
+        dest: /usr/local/sbin/antares-slurm-job-memory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Create the drop-in directory of slurmd
+      ansible.builtin.file:
+        path: /etc/systemd/system/slurmd.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Run the script after every start of slurmd
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/slurmd.service.d/antares-job-memory.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Managed by Ansible (roles/slurm_compute): holds the jobs of this
+          # node to its RealMemory, see /usr/local/sbin/antares-slurm-job-memory.
+          [Service]
+          ExecStartPost=/usr/local/sbin/antares-slurm-job-memory
+
+- name: Remove the memory cap of the jobs
+  when: not slurm_confine_memory | bool
+  block:
+    - name: Remove the script and its drop-in
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/systemd/system/slurmd.service.d/antares-job-memory.conf
+        - /usr/local/sbin/antares-slurm-job-memory
+
+    - name: Lift the cap from the running scope
+      ansible.builtin.shell: |
+        set -eu
+        scope=$(systemctl list-units --type=scope --all --plain --no-legend '*slurmstepd.scope' | awk '{ print $1; exit }')
+        [ -n "$scope" ] || exit 0
+        [ "$(systemctl show -p MemoryMax --value "$scope")" != infinity ] || exit 0
+        systemctl set-property --runtime "$scope" MemoryMax=infinity
+        echo lifted
+      register: slurm_job_memory_lift
+      changed_when: "'lifted' in slurm_job_memory_lift.stdout"
+
 - name: Start and enable slurmd
   ansible.builtin.systemd:
     name: slurmd
@@ -105,3 +165,11 @@
     name: slurmd
     state: restarted
   when: slurm_conf.changed | default(false)
+
+# The start of slurmd sets the cap; a slurmd that was already running and did
+# not restart has not, the first time or after a change of the script.
+- name: Hold the jobs to the node's memory now
+  ansible.builtin.command: /usr/local/sbin/antares-slurm-job-memory
+  register: slurm_job_memory
+  changed_when: "'already' not in slurm_job_memory.stdout"
+  when: slurm_confine_memory | bool
