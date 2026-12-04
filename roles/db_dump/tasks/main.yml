@@ -64,7 +64,9 @@
     # or rebuilt from a backup has none until the timer fires, and the alert
     # on a missing dump cannot tell "not yet" from "broken" for up to a day.
     # So a deployment that finds no metrics dumps once, there and then, which
-    # also proves the dump works on that machine.
+    # also proves the dump works on that machine. On a machine rebuilt from a
+    # backup the same day, the script keeps the dump of the day it finds on
+    # the volume instead, and only records it.
     - name: Look for the metrics of a previous dump
       ansible.builtin.stat:
         path: "{{ db_dump_metrics_dir }}/antares_db_dump.prom"
