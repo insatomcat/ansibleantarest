@@ -16,6 +16,40 @@ root={{ db_dump_dir | quote }}
 day=$(date +%F)
 partial="$root/.partial-$day"
 dest="$root/$day"
+metrics={{ db_dump_metrics_dir | quote }}
+
+# The metrics of the last complete dump, for the node exporter's textfile
+# collector. 0755 by hand: the umask of this script would make the
+# directory 0700, and the node exporter, which does not run as root, could
+# not read it.
+write_metrics() {
+    local finished=$1 size
+    install -d -m 0755 "$metrics" 2>/dev/null || return 0
+    size=$(du -sb "$dest" | cut -f1)
+    cat > "$metrics/.antares_db_dump.prom" <<EOF
+# HELP antares_db_dump_last_success_timestamp_seconds Time the last complete database dump finished.
+# TYPE antares_db_dump_last_success_timestamp_seconds gauge
+antares_db_dump_last_success_timestamp_seconds $finished
+# HELP antares_db_dump_last_size_bytes Size of the last complete database dump.
+# TYPE antares_db_dump_last_size_bytes gauge
+antares_db_dump_last_size_bytes $size
+EOF
+    chmod 0644 "$metrics/.antares_db_dump.prom"
+    mv "$metrics/.antares_db_dump.prom" "$metrics/antares_db_dump.prom"
+}
+
+# No metrics means no dump has run on this machine yet. If the data volume
+# already holds a dump of the day, it was made by the machine this one
+# replaces, which a rebuild from a backup of the volume brings back: its
+# Slurm accounting is the copy to restore (docs/operations.md), while the
+# accounting of this machine is still empty. Dumping now would replace the
+# day with that empty accounting. Keep the day and record it as the last
+# dump; the next run dumps as usual.
+if [[ ! -e "$metrics/antares_db_dump.prom" && -d "$dest" ]]; then
+    write_metrics "$(stat -c %Y "$dest/SHA256SUMS")"
+    echo "dump $day kept in $dest: made before this machine, first run here"
+    exit 0
+fi
 
 # A machine that was off at the scheduled hour runs this at boot, as soon as
 # the database units have started: a container is up some seconds before the
@@ -83,21 +117,6 @@ for d in "$root"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]; do
     [[ "$(basename "$d")" < "$cutoff" ]] && rm -rf -- "$d"
 done
 
-metrics={{ db_dump_metrics_dir | quote }}
-# 0755 by hand: the umask of this script would make it 0700, and the node
-# exporter, which does not run as root, could not read it.
-if install -d -m 0755 "$metrics" 2>/dev/null; then
-    size=$(du -sb "$dest" | cut -f1)
-    cat > "$metrics/.antares_db_dump.prom" <<EOF
-# HELP antares_db_dump_last_success_timestamp_seconds Time the last complete database dump finished.
-# TYPE antares_db_dump_last_success_timestamp_seconds gauge
-antares_db_dump_last_success_timestamp_seconds $(date +%s)
-# HELP antares_db_dump_last_size_bytes Size of the last complete database dump.
-# TYPE antares_db_dump_last_size_bytes gauge
-antares_db_dump_last_size_bytes $size
-EOF
-    chmod 0644 "$metrics/.antares_db_dump.prom"
-    mv "$metrics/.antares_db_dump.prom" "$metrics/antares_db_dump.prom"
-fi
+write_metrics "$(date +%s)"
 
 echo "dump $day complete in $dest ($(du -sh "$dest" | cut -f1))"
