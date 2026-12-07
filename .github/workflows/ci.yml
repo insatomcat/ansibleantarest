@@ -797,9 +797,10 @@ jobs:
       # marker the account cannot remove, the upload directory itself takes
       # nothing, a move into the ready directory works, and the file comes out
       # group antares and group-readable, identical when the backend container
-      # reads it. The last part is the SELinux half, which only a target that
-      # enforces it can answer; so is the marker read from inside the
-      # container, which a wrong label would hide from the watcher.
+      # reads it, and copied by it like a study. These last two are the SELinux
+      # half, which only a target that enforces it can answer; so is the
+      # marker read from inside the container, which a wrong label would hide
+      # from the watcher.
       - name: Check an upload over SFTP lands where the application reads it
         run: |
           set -euo pipefail
@@ -858,7 +859,14 @@ jobs:
             echo "::error::the backend container does not read the uploaded file as sent"
             exit 1
           fi
-          vm "sudo rm -f $path"
+          # What the application copies a study with: shutil.copytree calls
+          # copy2, which also copies the SELinux context, and an upload has
+          # the SELinux user of the login. See the module of the role.
+          if ! vm "sudo podman exec antarest python -c \"import shutil; shutil.copy2('/workspaces/studies/import/ready/sftp-probe.bin', '/antarest_tmp_dir/sftp-probe.bin')\""; then
+            echo "::error::the backend container reads the uploaded file but cannot copy it"
+            exit 1
+          fi
+          vm "sudo rm -f $path /var/antares-web/data/tmp/sftp-probe.bin"
 
       # Last on purpose: a failure here says the deployment converged but does
       # not settle, which is worth knowing and worth fixing, but only after the

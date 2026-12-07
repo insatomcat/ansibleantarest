@@ -259,6 +259,42 @@
     state: mounted
 
 # ---------------------------------------------------------------------------
+#  SELinux
+# ---------------------------------------------------------------------------
+
+# Without it the application reads and scans an upload, and fails every copy
+# and every upgrade of it on a permission denied; the module says why. Not a
+# relabel of what lands in the ready directory: that would race the copy, and
+# the module does not depend on when a file arrived. `semodule -l` is read so
+# that a module removed by hand, or a policy store rebuilt from scratch, gets
+# it back.
+- name: Let the application copy the uploads under SELinux
+  when: (ansible_facts.selinux.status | default('disabled')) == 'enabled'
+  block:
+    - name: Write the SELinux module of the uploads
+      ansible.builtin.copy:
+        src: antares-sftp-copy.cil
+        dest: "{{ antares_sftp_selinux_module }}"
+        owner: root
+        group: root
+        mode: "0644"
+      register: antares_sftp_selinux_file
+
+    - name: List the SELinux modules
+      ansible.builtin.command: semodule -l
+      register: antares_sftp_selinux_modules
+      changed_when: false
+      check_mode: false
+
+    - name: Load the SELinux module of the uploads
+      ansible.builtin.command: "semodule -i {{ antares_sftp_selinux_module }}"
+      changed_when: true
+      when: >-
+        antares_sftp_selinux_file is changed
+        or (antares_sftp_selinux_module | basename | splitext | first)
+           not in (antares_sftp_selinux_modules.stdout_lines | map('trim'))
+
+# ---------------------------------------------------------------------------
 #  sshd
 # ---------------------------------------------------------------------------
 - name: Check whether the sshd daemon is running
