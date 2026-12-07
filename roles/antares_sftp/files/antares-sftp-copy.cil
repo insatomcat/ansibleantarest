@@ -1,0 +1,17 @@
+; Managed by Ansible, role antares_sftp.
+;
+; Lets the application copy a study uploaded over SFTP.
+;
+; A file created in an SFTP session carries the SELinux user of the login,
+; unconfined_u. The application copies a study with Python's
+; shutil.copytree, which puts the context of each file on its copy, and the
+; targeted policy refuses that to a process of another SELinux user
+; (system_u for a container) unless its type has this attribute:
+;
+;   constrain file { create relabelfrom relabelto }
+;     (u1 == u2 or t1 == can_change_object_identity)
+;
+; Only the user field of the context is concerned. The targeted policy
+; decides accesses on the type and the categories, and what container_t may
+; relabel stays what container-selinux allows, container_file_t.
+(typeattributeset can_change_object_identity (container_t))

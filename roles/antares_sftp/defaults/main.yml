@@ -56,3 +56,7 @@ antares_sftp_chroot: /srv/antares-sftp
 antares_sftp_keys_dir: /etc/ssh/antares-sftp-keys
 
 antares_sftp_ssh_config_file: /etc/ssh/sshd_config.d/60-antares-sftp.conf
+
+# The SELinux module that lets the application copy what they upload, where
+# SELinux is on. semodule names a module after its file.
+antares_sftp_selinux_module: /usr/local/share/antares-sftp-copy.cil
