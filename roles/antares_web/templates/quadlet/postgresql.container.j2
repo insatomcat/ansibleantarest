@@ -41,7 +41,12 @@ Environment=PGDATA=/var/lib/postgresql/data/pgdata
 # "mkdir: cannot create directory '/var/lib/postgresql/data/pgdata':
 # Permission denied" before postgres is ever started.
 Volume={{ antarest_data_dir }}/db:/var/lib/postgresql/data:rw{{ container_volume_opts | trim }}
-Exec=postgres -c log_statement=all -c log_destination=stderr
+# No log_statement=all: with it every query of the application and of
+# Keycloak, parameters included, goes to the journal of the machine, idle or
+# not. The journal is capped (hardening_journal_max_use), and the queries
+# pushed everything else out of it, SSH sessions included, in half a day.
+# PostgreSQL logs its errors without it.
+Exec=postgres -c log_destination=stderr
 
 [Service]
 # on-failure, not always: a container that keeps dying exhausts the budget in

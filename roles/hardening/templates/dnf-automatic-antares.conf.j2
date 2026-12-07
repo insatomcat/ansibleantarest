@@ -1,0 +1,9 @@
+{{ ansible_managed | comment }}
+#
+# Leaves the outcome of every run where the monitoring reads it. The report of
+# a run goes to the journal, where a run that fails every day says so to
+# nobody. The leading dash: a metric that could not be written is no reason to
+# call the updates failed.
+
+[Service]
+ExecStopPost=-/usr/local/sbin/antares-os-updates-metrics
