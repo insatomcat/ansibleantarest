@@ -1,0 +1,33 @@
+#!/bin/bash
+# {{ ansible_managed }}
+#
+# The outcome of the last run of dnf-automatic, for the node exporter's
+# textfile collector. Run by the ExecStopPost= of dnf-automatic.service, which
+# is where systemd says in SERVICE_RESULT how the run ended.
+#
+# A count of failures in a row rather than a yes or no: a mirror that does not
+# answer fails one run and not the next, and only the second failure is worth
+# an alert.
+set -euo pipefail
+
+metrics={{ monitoring_node_textfile_dir | quote }}
+file="$metrics/antares_os_updates.prom"
+
+failures=0
+if [[ ${SERVICE_RESULT:-unknown} != success ]]; then
+    previous=$(sed -n 's/^antares_os_updates_consecutive_failures //p' "$file" 2>/dev/null || true)
+    failures=$(( ${previous:-0} + 1 ))
+fi
+
+# Readable by the node exporter, which does not run as root.
+install -d -m 0755 "$metrics"
+cat > "$metrics/.antares_os_updates.prom" <<METRICS
+# HELP antares_os_updates_consecutive_failures Runs of the automatic security updates that failed in a row, 0 when the last one succeeded.
+# TYPE antares_os_updates_consecutive_failures gauge
+antares_os_updates_consecutive_failures $failures
+# HELP antares_os_updates_last_run_timestamp_seconds Time the last run of the automatic security updates ended.
+# TYPE antares_os_updates_last_run_timestamp_seconds gauge
+antares_os_updates_last_run_timestamp_seconds $(date +%s)
+METRICS
+chmod 0644 "$metrics/.antares_os_updates.prom"
+mv "$metrics/.antares_os_updates.prom" "$file"

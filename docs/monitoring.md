@@ -178,6 +178,7 @@ The rules, in `roles/monitoring_server/templates/antares.rules.yml.j2`:
 | `CertificateExpiring` | warning | The served certificate has less than `monitoring_alert_cert_min_days` (14) left: the renewal, 30 days ahead, failed |
 | `DiskSpaceLow`, `DiskSpaceCritical` | warning, critical | A filesystem has less than `monitoring_alert_disk_warning` (15 %), then `monitoring_alert_disk_critical` (5 %), free |
 | `MemoryExhausted` | warning | Less than 5 % of the memory available for 15 minutes |
+| `SecurityUpdatesFailing` | warning | The last two daily runs of the automatic security updates failed, or more (RedHat family). Read from the metrics the `hardening` role has `dnf-automatic` leave for the textfile collector |
 | `SlurmNodeUnavailable` | critical | A Slurm node down, drained or failed for 15 minutes |
 | `DatabaseDumpStale`, `DatabaseDumpMissing` | warning | The last database dump is older than `monitoring_alert_dump_max_age_hours` (30), or none ever succeeded. Read from the metrics the `db_dump` role leaves for the textfile collector (`monitoring_node_textfile_dir`) |
 

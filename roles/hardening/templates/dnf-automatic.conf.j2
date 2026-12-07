@@ -32,3 +32,10 @@ system_name = {{ inventory_hostname }}
 
 [base]
 debuglevel = 1
+# The stock dnf.conf of the RedHat family says best=True: one package whose
+# newest version cannot be installed fails the whole transaction, and no
+# security update of any package goes in, every day until somebody looks. It
+# takes no more than a package renamed outside of a security advisory, which
+# `upgrade_type = security` then sees half of (samba-common-libs, in samba
+# 4.24). Without it dnf settles for what it can install and goes on.
+best = False
