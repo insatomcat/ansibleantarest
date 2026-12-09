@@ -18,7 +18,9 @@
 #     disk, and only the final zip goes to the shared /home, where the
 #     front-end collects it,
 #   - that zip is built by 7-Zip, on as many threads as the job was given,
-#     when the node has it.
+#     when the node has it,
+#   - before an Xpansion run, the link capacities Antares-Web wrote as empty
+#     files are written out in full (see "Empty link capacities" below).
 
 INPUT_ZIPNAME=$1
 ANTARES_VERSION=$2
@@ -185,6 +187,31 @@ print_timed_message "end UNZIP"
 UNZIP_DURATION=$SECONDS
 print_message "unzip duration = $UNZIP_DURATION"
 print_message " "
+
+# Empty link capacities, before an Xpansion run
+# =============================================
+#
+# Antares-Web writes a matrix that equals its default as an empty file
+# (input_series_matrix.py), and the default of a link capacity is 0 every
+# hour: 8760 rows, one column. The solver reads the empty file as exactly
+# that. Xpansion does not: before anything runs it compares the NTC of each
+# candidate's link with the candidate's link profile, reads the empty file as
+# no row at all, and stops on NTC_And_Candidate_Mismatch. A link of zero
+# capacity carrying a profile is a common candidate, so such a study always
+# failed from Antares-Web, whatever the Xpansion release.
+# Writing the default out in full hands the solver the same data and Xpansion
+# the shape it checks. Studies before 8.2 have no capacities directory, and
+# nothing is found.
+if [ "$RUN_MODE" = "xpansion" ] && [ -d "$STUDY_PATH/input/links" ]; then
+  FILLED=0
+  while IFS= read -r -d '' CAPACITY_FILE; do
+    awk 'BEGIN { for (i = 0; i < 8760; i++) print 0 }' > "$CAPACITY_FILE"
+    FILLED=$((FILLED + 1))
+  done < <(find "$STUDY_PATH/input/links" -path '*/capacities/*' -type f -empty \
+             \( -name '*_direct.txt' -o -name '*_indirect.txt' \) -print0)
+  print_message "empty link capacities written out for Xpansion: $FILLED"
+  print_message " "
+fi
 
 # Launch ANTARES or ANTARES_XPANSION
 SECONDS=0
