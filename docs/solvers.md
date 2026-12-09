@@ -56,6 +56,8 @@ The default carries one release per study version of `antares_solvers` above, so
 
 Dropping an entry is a legitimate way to save the download: a cluster whose studies are all in 9.2 has no use for the 8.8 package.
 
+The 8.6 line has no package for the RedHat family. Xpansion 1.1.1 and 1.1.2, the releases that bundle Antares 8.6.3, were published for CentOS 7 and Ubuntu 20.04 only. On EL 9 the CentOS 7 build's launcher answers, but `full_run`, `lp_namer` and `benders` need `libmpi.so.12`, `libmpi_cxx.so.1` (Open MPI 1.10) and `libjsoncpp.so.0`, which EL 9 does not ship, and every run stops at once with status 127. `verify.yml` looks up the libraries of every entry, with the library path the launch script sets, and fails on such a build. A study in format 8.6 is optimised from solver 8.8 upward, chosen at launch.
+
 The package is unpacked once into the shared `/home` (`slurm_xpansion_dir`, next to the solvers), and the MPI runtime `benders` is linked against is installed on every machine of the `slurm` group. `ansible-playbook site.yml --tags xpansion` redeploys just that.
 
 What arrives on the cluster is decided by Antares-Web: `antares-launcher` sends the mode as the third argument of the launch script, and `launchAntares.sh` answers all four of them. `ANTARES` runs the solver as before, `ANTARES_XPANSION_CPP` runs `antares-xpansion-launcher --step full`, and the two others - the historical R implementation and the trajectory mode, which run several studies at once - fail with a message naming what is missing. They fail on purpose: running an ordinary simulation in their place returns a green study for an investment optimisation that never ran.

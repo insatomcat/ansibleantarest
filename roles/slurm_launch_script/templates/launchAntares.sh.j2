@@ -97,8 +97,11 @@ else
             ;;
 {% endfor %}
         *)
-            echo "No Antares-Xpansion package for study version '$ANTARES_VERSION' on this cluster." >&2
-            echo "Available: {{ antares_xpansions | map(attribute='study_version') | join(', ') }}" >&2
+            # $ANTARES_VERSION is the solver chosen at launch, which may be
+            # later than the format of the study: say so, or a user reads that
+            # the study itself cannot go through Xpansion.
+            echo "No Antares-Xpansion package for solver version '$ANTARES_VERSION' on this cluster." >&2
+            echo "Launch the study again with Xpansion and one of these solver versions: {{ antares_xpansions | map(attribute='study_version') | join(', ') }}" >&2
             exit 1
             ;;
     esac

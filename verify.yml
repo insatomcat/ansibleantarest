@@ -1422,6 +1422,48 @@
         label: "{{ item.item.version }}"
       when: slurm_enabled | bool and antares_xpansion_enabled | bool
 
+    # A launcher that answers proves little about the rest of the package: it
+    # is a self-contained executable, while full_run, lp_namer and benders are
+    # linked against the libraries of the distribution the release was built
+    # for. Xpansion 1.1.2, built for CentOS 7 only, is the case in point: its
+    # launcher answers on EL 9, and every run stops at once with status 127
+    # on libmpi.so.12, libmpi_cxx.so.1 and libjsoncpp.so.0. ldd, with the
+    # library path the launch script sets, finds that here rather than in a
+    # study.
+    - name: List the libraries each Xpansion binary cannot find
+      # ldd exits non-zero when a library is missing, which is what the next
+      # task reports: the listing itself only fails if ldd cannot run.
+      ansible.builtin.shell:
+        cmd: set -o pipefail; { ldd "$XPANSION_BINARY" || true; } | awk '/not found/ { print $1 }' | sort -u
+        executable: /bin/bash
+      environment:
+        LD_LIBRARY_PATH: "{{ antares_xpansion_mpi_lib_dir | trim }}"
+        XPANSION_BINARY: >-
+          {{ slurm_xpansion_dir }}/{{ (item.0.archive
+             | default('antaresXpansion-' ~ item.0.version ~ '-' ~ (antares_xpansion_os | trim) ~ '.tar.gz'))
+             | regex_replace('\.tar\.gz$', '') }}/bin/{{ item.1 }}
+      register: verify_xpansion_libs
+      changed_when: false
+      loop: "{{ antares_xpansions | product(['full_run', 'lp_namer', 'benders']) | list }}"
+      loop_control:
+        label: "{{ item.0.version }}/{{ item.1 }}"
+      when: slurm_enabled | bool and antares_xpansion_enabled | bool
+
+    - name: Check every Xpansion binary finds its libraries
+      ansible.builtin.assert:
+        that: item.stdout | trim | length == 0
+        fail_msg: >-
+          The Xpansion binary {{ item.item.0.version }}/bin/{{ item.item.1 }}
+          cannot find {{ item.stdout_lines | join(', ') }} on
+          {{ inventory_hostname }}, so every run of that release stops there.
+          The build is not meant for this distribution: pick a release built
+          for it, or drop the entry from antares_xpansions.
+        quiet: true
+      loop: "{{ verify_xpansion_libs.results | default([]) }}"
+      loop_control:
+        label: "{{ item.item.0.version }}/{{ item.item.1 }}"
+      when: slurm_enabled | bool and antares_xpansion_enabled | bool
+
 # ---------------------------------------------------------------------------
 #  The submission path, end to end
 #
